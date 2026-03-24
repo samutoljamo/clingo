@@ -28,6 +28,7 @@
 #include <gringo/symbol.hh>
 #include <iterator>
 #include <mutex>
+#include <shared_mutex>
 
 #ifdef _MSC_VER
 #pragma warning(disable : 4200) // nonstandard extension used: zero-sized array in struct/union
@@ -82,9 +83,15 @@ template <class T> struct UniqueConstruct {
     using Set = hash_set<T, typename T::Hash, typename T::EqualTo>;
 
     template <class U> static T const &construct(U &&x) {
-        // TODO: in C++17 this can use a read/write lock to not block reading threads
         size_t hash = typename T::Hash{}(x);
-        std::lock_guard<std::mutex> g(mutex_);
+        {
+            std::shared_lock<std::shared_mutex> g(mutex_);
+            auto it = set_.find(x, hash);
+            if (it != set_.end()) {
+                return *it;
+            }
+        }
+        std::unique_lock<std::shared_mutex> g(mutex_);
         auto it = set_.find(x, hash);
         if (it != set_.end()) {
             return *it;
@@ -93,13 +100,13 @@ template <class T> struct UniqueConstruct {
     }
 
   private:
-    static Set set_;          // NOLINT
-    static std::mutex mutex_; // NOLINT
+    static Set set_;                 // NOLINT
+    static std::shared_mutex mutex_; // NOLINT
 };
 
 template <class T> typename UniqueConstruct<T>::Set UniqueConstruct<T>::set_; // NOLINT
 
-template <class T> typename std::mutex UniqueConstruct<T>::mutex_; // NOLINT
+template <class T> typename std::shared_mutex UniqueConstruct<T>::mutex_; // NOLINT
 
 template <class T, class U> T const &construct_unique(U &&x) {
     return UniqueConstruct<T>::construct(std::forward<U>(x));
