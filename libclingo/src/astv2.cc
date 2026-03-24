@@ -238,8 +238,9 @@ bool operator==(AST const &a, AST const &b) {
 void AST::incRef() { refCount_.fetch_add(1, std::memory_order_relaxed); }
 
 bool AST::decRef() {
-    assert(refCount_ > 0);
-    return refCount_.fetch_sub(1, std::memory_order_acq_rel) == 1;
+    unsigned prev = refCount_.fetch_sub(1, std::memory_order_acq_rel);
+    assert(prev > 0);
+    return prev == 1;
 }
 
 unsigned AST::refCount() const { return refCount_.load(std::memory_order_acquire); }
