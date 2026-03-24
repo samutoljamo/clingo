@@ -235,16 +235,16 @@ bool operator==(AST const &a, AST const &b) {
     return true;
 }
 
-void AST::incRef() { ++refCount_; }
+void AST::incRef() { refCount_.fetch_add(1, std::memory_order_relaxed); }
 
 void AST::decRef() {
     assert(refCount_ > 0);
-    --refCount_;
+    refCount_.fetch_sub(1, std::memory_order_acq_rel);
 }
 
-unsigned AST::refCount() const { return refCount_; }
+unsigned AST::refCount() const { return refCount_.load(std::memory_order_acquire); }
 
-bool AST::unique() const { return refCount_ == 1; }
+bool AST::unique() const { return refCount_.load(std::memory_order_acquire) == 1; }
 
 clingo_ast_type_e AST::type() const { return type_; }
 

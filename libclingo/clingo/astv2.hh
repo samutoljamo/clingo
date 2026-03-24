@@ -25,6 +25,7 @@
 #ifndef CLINGO_AST_HH
 #define CLINGO_AST_HH
 
+#include <atomic>
 #include <clingo.h>
 #include <gringo/input/programbuilder.hh>
 
@@ -122,7 +123,7 @@ class AST {
     }
 
     clingo_ast_type_e type_;
-    unsigned refCount_{0};
+    std::atomic<unsigned> refCount_{0};
     AttributeVector values_;
 };
 
