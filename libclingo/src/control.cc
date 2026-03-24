@@ -1616,8 +1616,7 @@ extern "C" bool clingo_ast_to_string(clingo_ast_t *ast, char *string, size_t siz
 extern "C" void clingo_ast_acquire(clingo_ast_t *ast) { ast->ast.incRef(); }
 
 extern "C" void clingo_ast_release(clingo_ast_t *ast) {
-    ast->ast.decRef();
-    if (ast->ast.refCount() == 0) {
+    if (ast->ast.decRef()) {
         delete ast;
     }
 }

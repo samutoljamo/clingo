@@ -105,7 +105,7 @@ class AST {
     friend bool operator==(AST const &a, AST const &b);
 
     void incRef();
-    void decRef();
+    bool decRef();
     unsigned refCount() const;
     bool unique() const;
 

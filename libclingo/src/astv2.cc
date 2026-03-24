@@ -237,9 +237,9 @@ bool operator==(AST const &a, AST const &b) {
 
 void AST::incRef() { refCount_.fetch_add(1, std::memory_order_relaxed); }
 
-void AST::decRef() {
+bool AST::decRef() {
     assert(refCount_ > 0);
-    refCount_.fetch_sub(1, std::memory_order_acq_rel);
+    return refCount_.fetch_sub(1, std::memory_order_acq_rel) == 1;
 }
 
 unsigned AST::refCount() const { return refCount_.load(std::memory_order_acquire); }
@@ -296,8 +296,7 @@ AST *SAST::release() {
 
 void SAST::clear() {
     if (ast_ != nullptr) {
-        ast_->decRef();
-        if (ast_->refCount() == 0) {
+        if (ast_->decRef()) {
             delete ast_;
         }
         ast_ = nullptr;
