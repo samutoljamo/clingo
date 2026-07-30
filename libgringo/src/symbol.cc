@@ -81,15 +81,15 @@ template <class T> struct UniqueConstruct {
   public:
     using Set = hash_set<T, typename T::Hash, typename T::EqualTo>;
 
-    template <class U> static T const &construct(U &&x) {
+    template <class U> static auto construct(U &&x) {
         // TODO: in C++17 this can use a read/write lock to not block reading threads
         size_t hash = typename T::Hash{}(x);
         std::lock_guard<std::mutex> g(mutex_);
         auto it = set_.find(x, hash);
         if (it != set_.end()) {
-            return *it;
+            return it->payload();
         }
-        return *set_.insert(T{std::forward<U>(x), hash}).first;
+        return set_.insert(T{std::forward<U>(x), hash}).first->payload();
     }
 
   private:
@@ -101,7 +101,7 @@ template <class T> typename UniqueConstruct<T>::Set UniqueConstruct<T>::set_; //
 
 template <class T> typename std::mutex UniqueConstruct<T>::mutex_; // NOLINT
 
-template <class T, class U> T const &construct_unique(U &&x) {
+template <class T, class U> auto construct_unique(U &&x) {
     return UniqueConstruct<T>::construct(std::forward<U>(x));
 }
 
@@ -124,7 +124,7 @@ class MSig {
 
     explicit MSig(Cons const &cons, size_t hash) : sig_{cons.first, cons.second}, hash_{hash} {}
 
-    Cons const &as_sig() const { return sig_; }
+    Cons const *payload() const { return &sig_; }
 
   private:
     static String name(MSig const &a) { return a.sig_.first; }
@@ -144,7 +144,7 @@ uint64_t encodeSig(String name, uint32_t arity, bool sign) {
     return arity < upperMax ? combine(arity, String::toRep(name), isign)
                             : combine(upperMax,
                                       reinterpret_cast<uintptr_t>(
-                                          &construct_unique<MSig>(std::make_pair(name, arity)).as_sig()), // NOLINT
+                                          construct_unique<MSig>(std::make_pair(name, arity))), // NOLINT
                                       isign);
 }
 
@@ -219,7 +219,7 @@ class MFun {
         }
     }
 
-    Fun const &as_fun() const { return *fun_; }
+    Fun const *payload() const { return fun_; }
 
   private:
     static Sig sig(MFun const &a) { return a.fun_->sig(); }
@@ -291,13 +291,13 @@ class String::Impl::MString {
     };
     struct EqualTo {
         using is_transparent = void;
-        bool operator()(MString const &a, char const *b) const { return std::strcmp(a.as_impl()->str(), b) == 0; }
+        bool operator()(MString const &a, char const *b) const { return std::strcmp(a.payload()->str(), b) == 0; }
         bool operator()(MString const &a, StringSpan const &span_b) const {
-            auto const *str_a = a.as_impl()->str();
+            auto const *str_a = a.payload()->str();
             StringSpan span_a = {str_a, std::strlen(str_a)};
             return span_a.size == span_b.size && std::equal(begin(span_a), end(span_a), begin(span_b));
         }
-        bool operator()(MString const &a, MString const &b) const { return operator()(a, b.as_impl()->str()); }
+        bool operator()(MString const &a, MString const &b) const { return operator()(a, b.payload()->str()); }
         bool operator()(char const *a, MString const &b) const { return operator()(b, a); }
         bool operator()(StringSpan const &a, MString const &b) const { return operator()(b, a); }
     };
@@ -318,15 +318,15 @@ class String::Impl::MString {
         }
     }
 
-    Impl *as_impl() const { return str_; }
+    Impl *payload() const { return str_; }
 
   private:
     String::Impl *str_ = nullptr;
 };
 
-String::String(char const *str) : str_(construct_unique<Impl::MString>(str).as_impl()) {}
+String::String(char const *str) : str_(construct_unique<Impl::MString>(str)) {}
 
-String::String(StringSpan str) : str_(construct_unique<Impl::MString>(str).as_impl()) {}
+String::String(StringSpan str) : str_(construct_unique<Impl::MString>(str)) {}
 
 String::String(uintptr_t r) noexcept : str_(reinterpret_cast<Impl *>(r)) {} // NOLINT
 
@@ -422,9 +422,8 @@ Symbol Symbol::createFun(String name, SymSpan args, bool sign) {
     return args.size != 0
                ? Symbol(combine(static_cast<uint16_t>(SymbolType_::Fun),
                                 reinterpret_cast<uintptr_t>(
-                                    &construct_unique<MFun>(
-                                         std::make_pair(Sig(name, numeric_cast<uint32_t>(args.size), sign), args))
-                                         .as_fun()), // NOLINT
+                                    construct_unique<MFun>(
+                                        std::make_pair(Sig(name, numeric_cast<uint32_t>(args.size), sign), args))), // NOLINT
                                 0))
                : createId(name, sign);
 }
